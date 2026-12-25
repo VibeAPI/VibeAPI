@@ -287,3 +287,6 @@ func TokenBalanceRateLimit() func(c *gin.Context) {
 		}
 	}
 }
+
+// Support chat has a different cadence from account-security operations.
+func SupportRateLimit() gin.HandlerFunc { return userRateLimitFactory(40, 60, "support-send") }
