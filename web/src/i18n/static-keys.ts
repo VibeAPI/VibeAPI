@@ -19,6 +19,12 @@ For commercial licensing, please contact support@quantumnous.com
 // Static translation keys that don't get picked up by the t('...') regex.
 // These cover dynamic labels (e.g. constants, configs) that are passed into t at runtime.
 export const STATIC_I18N_KEYS = [
+  'Manage support',
+  'Set CRYPTO_SECRET or SESSION_SECRET before saving support settings.',
+  'Support limit reached. Resolve a ticket first.',
+  'This conversation has changed. Refresh and try again.',
+  'Notification delivery failed',
+  'Please check your settings.',
   'Task usage metadata is unavailable. Pricing details cannot be displayed.',
   'This expression cannot be expanded into a price table. View the original expression below.',
   'This operation is only supported for vLLM or SGLang channels',
