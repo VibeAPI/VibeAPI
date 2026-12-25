@@ -126,6 +126,7 @@ export function SidebarModulesSection({
       },
     },
     personal: {
+      tickets: { title: t('My tickets'), description: t('Customer support') },
       topup: {
         title: t('Wallet'),
         description: t('Top up balance and view billing history.'),

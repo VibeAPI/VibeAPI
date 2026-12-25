@@ -27,6 +27,7 @@ import {
   LayoutDashboard,
   ListTodo,
   MessageSquare,
+  MessagesSquare,
   PlugZap,
   Radio,
   ServerCog,
@@ -40,6 +41,8 @@ import {
 import { useTranslation } from 'react-i18next'
 
 import type { SidebarData } from '@/components/layout/types'
+import { useSupport } from '@/features/support/api'
+import { formatNumber } from '@/lib/format'
 import { ROLE } from '@/lib/roles'
 
 /**
@@ -50,6 +53,7 @@ import { ROLE } from '@/lib/roles'
  */
 export function useSidebarData(): SidebarData {
   const { t } = useTranslation()
+  const support = useSupport((s) => s.info)
 
   return {
     navGroups: [
@@ -116,6 +120,30 @@ export function useSidebarData(): SidebarData {
             url: '/wallet',
             icon: Wallet,
           },
+          ...(support?.enabled
+            ? [
+                {
+                  title: t('My tickets'),
+                  url: '/tickets',
+                  icon: Ticket,
+                  badge: support.unread
+                    ? formatNumber(support.unread)
+                    : undefined,
+                },
+              ]
+            : []),
+          ...(support?.enabled && support.staff
+            ? [
+                {
+                  title: t('Support inbox'),
+                  url: '/support',
+                  icon: MessagesSquare,
+                  badge: support.waiting
+                    ? formatNumber(support.waiting)
+                    : undefined,
+                },
+              ]
+            : []),
           {
             title: t('Profile'),
             url: '/profile',
@@ -167,6 +195,12 @@ export function useSidebarData(): SidebarData {
             title: t('Task Plugins'),
             url: '/task-plugins',
             icon: PlugZap,
+            requiredRole: ROLE.SUPER_ADMIN,
+          },
+          {
+            title: t('Support settings'),
+            url: '/support-settings',
+            icon: MessagesSquare,
             requiredRole: ROLE.SUPER_ADMIN,
           },
           {

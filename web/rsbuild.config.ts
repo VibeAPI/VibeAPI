@@ -69,7 +69,14 @@ export default defineConfig(({ envMode }) => {
     server: {
       host: '0.0.0.0',
       strictPort: false,
-      proxy: devProxy,
+      proxy: {
+        '/api/support/live': {
+          target: serverUrl,
+          changeOrigin: false,
+          ws: true,
+        },
+        ...devProxy,
+      },
     },
     output: {
       // Production optimizations

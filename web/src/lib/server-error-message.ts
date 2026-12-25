@@ -23,6 +23,13 @@ import i18next from 'i18next'
 export const safeServerErrorMessage = Symbol('safeServerErrorMessage')
 
 const serverErrorMessageKeys = {
+  SUPPORT_KEY_REQUIRED:
+    'Set CRYPTO_SECRET or SESSION_SECRET before saving support settings.',
+  SUPPORT_REQUEST_FAILED: 'Request failed',
+  SUPPORT_LIMIT: 'Support limit reached. Resolve a ticket first.',
+  SUPPORT_CONFLICT: 'This conversation has changed. Refresh and try again.',
+  SUPPORT_DELIVERY: 'Notification delivery failed',
+  SUPPORT_SETTINGS: 'Please check your settings.',
   TELEGRAM_OAUTH_NOT_CONFIGURED:
     'Telegram OAuth is not configured or enabled. Please contact your administrator.',
   TELEGRAM_OAUTH_CONFLICT:
