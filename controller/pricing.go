@@ -3,7 +3,6 @@ package controller
 import (
 	"maps"
 
-	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
 	"github.com/QuantumNous/new-api/service"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
@@ -21,16 +20,18 @@ func filterPricingByUsableGroups(pricing []model.Pricing, usableGroup map[string
 
 	filtered := make([]model.Pricing, 0, len(pricing))
 	for _, item := range pricing {
-		if common.StringsContains(item.EnableGroup, "all") {
-			filtered = append(filtered, item)
-			continue
-		}
+		// Pricing is cached across users. Never filter its group slice in place.
+		visible := make([]string, 0, len(item.EnableGroup))
 		for _, group := range item.EnableGroup {
-			if _, ok := usableGroup[group]; ok {
-				filtered = append(filtered, item)
-				break
+			if _, ok := usableGroup[group]; ok || group == "all" {
+				visible = append(visible, group)
 			}
 		}
+		if len(visible) == 0 {
+			continue
+		}
+		item.EnableGroup = visible
+		filtered = append(filtered, item)
 	}
 	return filtered
 }
