@@ -42,6 +42,7 @@ import { DynamicPricingBreakdown } from '@/features/pricing/components/dynamic-p
 import { usePricingData } from '@/features/pricing/hooks/use-pricing-data'
 import { BILLING_PRICING_VARS } from '@/features/pricing/lib/billing-expr'
 import { pluginUsageSchema } from '@/features/pricing/lib/plugin-pricing'
+import { ReportIssue } from '@/features/support/Launcher'
 import { PolicyDecisionRecord } from '@/features/system-settings/request-policies/decision-record'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import {
@@ -656,6 +657,12 @@ export function DetailsDialog(props: DetailsDialogProps) {
               label={t('Request ID')}
               value={props.log.request_id}
               mono
+            />
+          )}
+          {!props.isAdmin && props.log.request_id && (
+            <ReportIssue
+              reference={{ kind: 'request', value: props.log.request_id }}
+              close={() => props.onOpenChange(false)}
             />
           )}
           {props.log.upstream_request_id && (

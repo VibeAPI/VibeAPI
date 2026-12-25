@@ -52,6 +52,7 @@ import {
 } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
+import { ReportIssue } from '@/features/support/Launcher'
 import { useCopyToClipboard } from '@/hooks/use-copy-to-clipboard'
 import { formatCurrencyFromUSD } from '@/lib/currency'
 import { formatNumber } from '@/lib/format'
@@ -284,6 +285,15 @@ export function BillingHistoryDialog({
                                 <Copy className='h-3 w-3' />
                               )}
                             </Button>
+                            {!isAdmin && record.trade_no && (
+                              <ReportIssue
+                                reference={{
+                                  kind: 'order',
+                                  value: record.trade_no,
+                                }}
+                                close={() => onOpenChange(false)}
+                              />
+                            )}
                             {isAdmin && record.user_id != null && (
                               <StatusBadge
                                 label={`${t('User ID')}: ${record.user_id}`}

@@ -23,6 +23,7 @@ import { useTranslation } from 'react-i18next'
 import { Dialog } from '@/components/dialog'
 import { StatusBadge } from '@/components/status-badge'
 import { Label } from '@/components/ui/label'
+import { ReportIssue } from '@/features/support/Launcher'
 import { formatLogQuota, formatTimestampToDate } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
@@ -116,6 +117,12 @@ export function TaskDetailsDialog(props: TaskDetailsDialogProps) {
       <div className='space-y-3'>
         <DetailSection label={t('Basic Information')}>
           <DetailRow label={t('Task ID')} value={props.log.task_id} mono />
+          {!props.isAdmin && props.log.task_id && (
+            <ReportIssue
+              reference={{ kind: 'task', value: props.log.task_id }}
+              close={() => props.onOpenChange(false)}
+            />
+          )}
           <DetailRow label={t('Platform')} value={props.log.platform} mono />
           <DetailRow
             label={t('Action')}
