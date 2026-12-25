@@ -373,6 +373,8 @@ func migrateDB() error {
 		&PromptAuditAdminAction{},
 		&CasbinRule{},
 		&AuthzRole{},
+		&SupportThread{}, &SupportMessage{}, &SupportFile{},
+		&SupportPresence{}, &SupportConfig{}, &SupportJob{},
 	)
 	if err != nil {
 		return err
