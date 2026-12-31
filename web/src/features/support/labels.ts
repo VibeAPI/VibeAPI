@@ -5,7 +5,7 @@ import { formatNumber } from '@/lib/format'
 
 export function useSupportLabels() {
   const { t, i18n } = useTranslation()
-  const locale = toIntlLocale(i18n.language)
+  const locale = toIntlLocale(i18n.resolvedLanguage || i18n.language)
   const states: Record<string, string> = {
     ai: t('AI chat'),
     queued: t('Waiting for an agent'),

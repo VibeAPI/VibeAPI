@@ -3,11 +3,13 @@ import { Paperclip, Send, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { v4 as uuidv4 } from 'uuid'
 
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Textarea } from '@/components/ui/textarea'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { cn } from '@/lib/utils'
 
 import {
   request,
@@ -18,6 +20,7 @@ import {
   type Reference,
 } from './api'
 import { useSupportLabels } from './labels'
+import { SupportSelect } from './SupportSelect'
 
 export function Composer(props: {
   thread?: Thread
@@ -71,7 +74,7 @@ export function Composer(props: {
   }
   const send = useMutation({
     mutationFn: (direct: boolean) => {
-      nonce.current ||= crypto.randomUUID()
+      nonce.current ||= uuidv4()
       const message = {
         nonce: nonce.current,
         body: preview || body,
@@ -109,70 +112,74 @@ export function Composer(props: {
   })
   const busy = send.isPending || translate.isPending
   const disabled = busy || (!body.trim() && !files.length)
+  const direct = !!props.direct
+  const retryDirect = send.isError && send.variables
   let submitLabel = props.direct ? t('New ticket') : t('Start chat')
   if (id) submitLabel = t('Send')
-  if (send.isError) submitLabel = t('Retry')
+  if (send.isError && (id || direct || !retryDirect)) submitLabel = t('Retry')
   const placeholder = id ? t('Type a message') : t('Describe your issue')
   const replies = (
     info?.replies?.[thread?.language ?? ''] ||
-    info?.replies?.[i18n.language] ||
+    info?.replies?.[i18n.resolvedLanguage || i18n.language] ||
     info?.replies?.en ||
     ''
   )
     .split('\n')
     .filter(Boolean)
+  const replyItems = [...new Set(replies)].map((reply) => ({
+    value: reply,
+    label: reply,
+  }))
+  const categoryItems = Object.entries(categories).map(([value, label]) => ({
+    value,
+    label,
+  }))
   return (
-    <div className='bg-background shrink-0 space-y-2 border-t p-3'>
+    <div
+      className={cn(
+        'min-w-0 shrink-0 space-y-2.5 px-4 py-3',
+        id > 0 && 'bg-background border-t'
+      )}
+    >
       {props.reference && (
         <p className='text-muted-foreground truncate text-xs'>
           {references[props.reference.kind]} · {props.reference.value}
         </p>
       )}
       {props.staff && (
-        <div className='flex flex-wrap gap-1'>
-          <Button
+        <div className='flex flex-wrap items-center gap-2'>
+          <ToggleGroup
             disabled={busy}
             size='sm'
-            variant={note ? 'ghost' : 'secondary'}
-            onClick={() => {
-              setNote(false)
+            variant='outline'
+            aria-label={t('Message')}
+            value={[note ? 'note' : 'reply']}
+            onValueChange={(values) => {
+              if (!values.length) return
+              setNote(values[0] === 'note')
               setFiles([])
               nonce.current = ''
               setPreview('')
             }}
+            className='max-w-full min-w-0'
           >
-            {t('Reply to customer')}
-          </Button>
-          <Button
-            disabled={busy}
-            size='sm'
-            variant={note ? 'secondary' : 'ghost'}
-            onClick={() => {
-              setNote(true)
-              setFiles([])
-              nonce.current = ''
-              setPreview('')
-            }}
-          >
-            {t('Internal note')}
-          </Button>
-          {!!replies.length && (
-            <NativeSelect
-              size='sm'
-              aria-label={t('Quick replies')}
-              className='max-w-40'
-              value=''
-              onChange={(e) => change(e.target.value)}
-            >
-              <NativeSelectOption value=''>
-                {t('Quick replies')}
-              </NativeSelectOption>
-              {[...new Set(replies)].map((r) => (
-                <NativeSelectOption key={r} value={r}>
-                  {r}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            <ToggleGroupItem value='reply' className='min-w-0 shrink'>
+              <span className='truncate'>{t('Reply to customer')}</span>
+            </ToggleGroupItem>
+            <ToggleGroupItem value='note' className='min-w-0 shrink'>
+              <span className='truncate'>{t('Internal note')}</span>
+            </ToggleGroupItem>
+          </ToggleGroup>
+          {replyItems.length > 0 && (
+            <SupportSelect
+              label={t('Quick replies')}
+              placeholder={t('Quick replies')}
+              className='max-w-36'
+              items={replyItems}
+              value={null}
+              disabled={busy}
+              onValueChange={change}
+            />
           )}
         </div>
       )}
@@ -203,9 +210,11 @@ export function Composer(props: {
             (e.metaKey || e.ctrlKey) &&
             e.key === 'Enter' &&
             !e.nativeEvent.isComposing &&
+            e.keyCode !== 229 &&
             !disabled
           ) {
-            send.mutate(!!props.direct)
+            e.preventDefault()
+            send.mutate(send.isError ? send.variables : direct)
           }
         }}
       />
@@ -223,93 +232,102 @@ export function Composer(props: {
           <p>{preview}</p>
         </div>
       )}
-      {files.map((f, i) => (
-        <Button
-          key={`${f.name}-${f.lastModified}-${f.size}`}
-          variant='secondary'
-          size='xs'
-          disabled={busy}
-          className='max-w-full'
-          onClick={() => {
-            nonce.current = ''
-            setFiles(files.filter((_, index) => index !== i))
-          }}
+      {files.length > 0 && (
+        <div className='flex flex-wrap gap-1.5'>
+          {files.map((file, index) => (
+            <Button
+              key={`${file.name}-${file.lastModified}-${file.size}`}
+              variant='secondary'
+              size='xs'
+              disabled={busy}
+              className='max-w-full'
+              aria-label={`${t('Remove attachment')}: ${file.name}`}
+              title={file.name}
+              onClick={() => {
+                nonce.current = ''
+                setFiles(files.filter((_, i) => i !== index))
+              }}
+            >
+              <span className='truncate'>{file.name}</span>
+              <X aria-hidden='true' />
+            </Button>
+          ))}
+        </div>
+      )}
+      <div className='flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5'>
+        <div
+          className={cn(
+            'flex max-w-full min-w-0 items-center gap-1',
+            !id && 'flex-[1_1_10rem]'
+          )}
         >
-          <span className='truncate'>{f.name}</span>
-          <X />
-        </Button>
-      ))}
-      <div className='flex flex-wrap items-center gap-1.5'>
-        <Input
-          type='file'
-          ref={input}
-          className='hidden'
-          accept='.png,.jpg,.jpeg,.webp,.pdf,.txt,.log,.json'
-          multiple
-          onChange={(e) => {
-            attach([...(e.target.files ?? [])])
-            e.target.value = ''
-          }}
-        />
-        <Button
-          aria-label={t('Attach file')}
-          title={t('Attachment limit: 10 MB')}
-          variant='ghost'
-          size='icon-sm'
-          disabled={busy}
-          onClick={() => input.current?.click()}
-        >
-          <Paperclip />
-        </Button>
-        {!id && (
-          <NativeSelect
-            aria-label={t('Issue category')}
-            size='sm'
-            className='max-w-44'
-            value={category}
-            onChange={(e) => setCategory(e.target.value)}
-          >
-            {Object.entries(categories).map(([v, label]) => (
-              <NativeSelectOption key={v} value={v}>
-                {label}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
-        <span className='text-muted-foreground me-auto text-xs'>
-          {num(body.length)}/{num(4000)}
-        </span>
-        {!id && <div className='basis-full' />}
-        {props.staff && info?.translate && !note && body && !preview && (
+          <Input
+            type='file'
+            ref={input}
+            className='hidden'
+            accept='.png,.jpg,.jpeg,.webp,.pdf,.txt,.log,.json'
+            multiple
+            onChange={(e) => {
+              attach([...(e.target.files ?? [])])
+              e.target.value = ''
+            }}
+          />
           <Button
-            variant='outline'
-            size='sm'
+            aria-label={t('Attach file')}
+            title={t('Attachment limit: 10 MB')}
+            variant='ghost'
+            size='icon-sm'
             disabled={busy}
-            onClick={() => translate.mutate()}
+            onClick={() => input.current?.click()}
           >
-            {t('Translate reply')}
+            <Paperclip aria-hidden='true' />
           </Button>
-        )}
-        {!id && !props.direct && (
+          {!id && (
+            <SupportSelect
+              label={t('Issue category')}
+              className='w-26 min-w-0 text-[0.8rem]'
+              items={categoryItems}
+              value={category}
+              disabled={busy}
+              onValueChange={setCategory}
+            />
+          )}
+          <span className='text-muted-foreground shrink-0 text-xs tabular-nums'>
+            {num(body.length)}/{num(4000)}
+          </span>
+        </div>
+        <div className='ms-auto flex max-w-full flex-wrap items-center justify-end gap-1.5'>
+          {props.staff && info?.translate && !note && body && !preview && (
+            <Button
+              variant='outline'
+              size='sm'
+              disabled={busy}
+              onClick={() => translate.mutate()}
+            >
+              {t('Translate reply')}
+            </Button>
+          )}
+          {!id && !props.direct && (
+            <Button
+              size='sm'
+              variant='outline'
+              className='h-auto min-h-7 max-w-full py-1 wrap-anywhere whitespace-normal'
+              disabled={disabled}
+              onClick={() => send.mutate(true)}
+            >
+              {retryDirect ? t('Retry') : t('New ticket')}
+            </Button>
+          )}
           <Button
             size='sm'
-            variant='outline'
-            className='ms-auto'
+            className='h-auto min-h-7 max-w-full py-1 wrap-anywhere whitespace-normal'
             disabled={disabled}
-            onClick={() => send.mutate(true)}
+            onClick={() => send.mutate(direct)}
           >
-            {t('New ticket')}
+            <Send aria-hidden='true' />
+            <span className='min-w-0'>{submitLabel}</span>
           </Button>
-        )}
-        <Button
-          size='sm'
-          disabled={disabled}
-          className={props.direct ? 'ms-auto' : undefined}
-          onClick={() => send.mutate(!!props.direct)}
-        >
-          <Send />
-          {submitLabel}
-        </Button>
+        </div>
       </div>
       {!id && (
         <p className='text-muted-foreground text-xs'>

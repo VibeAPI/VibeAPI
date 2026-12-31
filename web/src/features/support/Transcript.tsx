@@ -14,7 +14,6 @@ import { ErrorState } from '@/components/error-state'
 import { LoadingState } from '@/components/loading-state'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { api } from '@/lib/api'
 import { cn } from '@/lib/utils'
 
@@ -29,6 +28,7 @@ import {
 } from './api'
 import { Composer } from './Composer'
 import { useSupportLabels } from './labels'
+import { SupportSelect } from './SupportSelect'
 import { useReadReceipt } from './use-read-receipt'
 
 function Bubble(props: {
@@ -258,16 +258,29 @@ export function Transcript(props: {
     info?.translate &&
     info.language !== row.language
   )
+  const historyItems = (query.data?.history ?? []).map((ticket) => ({
+    value: ticket.id,
+    label: `#${ticket.id} · ${ticket.title || t('Attachment')} · ${states[ticket.state]}`,
+  }))
+  const transferItems = (info?.agents ?? [])
+    .filter((agent) => agent.agent_id !== uid)
+    .map((agent) => ({
+      value: agent.agent_id,
+      label: `#${agent.agent_id} · ${num(agent.load)}`,
+    }))
+  const priorityItems = priorities.map((label, value) => ({ value, label }))
+  const busy = mutate.isPending
+
   return (
     <div className='flex h-full min-h-0 min-w-0 flex-1 flex-col'>
-      <header className='flex items-center gap-2 border-b px-2 py-2.5'>
+      <header className='flex shrink-0 items-center gap-2 border-b px-3 py-2.5'>
         <Button
           variant='ghost'
           size='icon-sm'
           aria-label={t('Back')}
           onClick={props.back}
         >
-          <ArrowLeft />
+          <ArrowLeft aria-hidden='true' />
         </Button>
         <div className='min-w-0 flex-1'>
           <div className='truncate text-sm font-medium'>
@@ -284,158 +297,176 @@ export function Transcript(props: {
           {states[row.state]}
         </Badge>
       </header>
-      {row.reference && (
-        <div className='bg-muted/40 flex min-w-0 flex-wrap items-center gap-2 px-3 py-1 text-xs'>
-          <span className='min-w-0 truncate' title={row.reference}>
-            {references[row.ref_kind]} · {row.reference}
-          </span>
-          <CopyButton value={row.reference} className='size-6' />
-          {query.data?.reference && (
-            <span className='text-muted-foreground truncate'>
+      {(row.reference || (staff && !!row.agent_id && !done)) && (
+        <div className='bg-muted/30 text-muted-foreground flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b px-4 py-1.5 text-xs'>
+          {row.reference && (
+            <div className='flex max-w-full min-w-0 items-center gap-1'>
+              <span className='truncate' title={row.reference}>
+                {references[row.ref_kind]} · {row.reference}
+              </span>
+              <CopyButton value={row.reference} className='size-7' />
+            </div>
+          )}
+          {row.reference && query.data?.reference && (
+            <span className='min-w-0 truncate'>
               {query.data.reference.model} ·{' '}
               {refLabels[query.data.reference.status] ?? t('Unknown')}{' '}
               {query.data.reference.created > 0 &&
                 date(query.data.reference.created)}
             </span>
           )}
+          {staff && !!row.agent_id && !done && (
+            <Badge variant='outline' className='ms-auto'>
+              {t('Agent')} #{row.agent_id}
+            </Badge>
+          )}
         </div>
       )}
-      <div className='flex flex-wrap items-center gap-1 px-2 py-1 empty:hidden'>
-        {staff && props.select && !!query.data?.history?.length && (
-          <NativeSelect
-            size='sm'
-            value=''
-            className='max-w-40'
-            aria-label={t('Ticket history')}
-            onChange={(e) => props.select?.(Number(e.target.value))}
-          >
-            <NativeSelectOption value=''>
-              {t('Ticket history')}
-            </NativeSelectOption>
-            {query.data.history.map((h) => (
-              <NativeSelectOption key={h.id} value={h.id}>
-                #{h.id} · {h.title} · {states[h.state]}
-              </NativeSelectOption>
-            ))}
-          </NativeSelect>
-        )}
-        {staff && !done && (
-          <>
-            <NativeSelect
-              size='sm'
-              aria-label={t('Priority')}
-              value={row.priority}
-              onChange={(e) => change('priority', Number(e.target.value))}
-            >
-              {priorities.map((p, i) => (
-                <NativeSelectOption key={p} value={i}>
-                  {p}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-            {(!row.agent_id || (owner && row.state === 'offered')) && (
-              <Button
-                size='sm'
-                disabled={mutate.isPending}
-                onClick={() => change('take')}
-              >
-                {row.state === 'ai' ? t('Take over') : t('Take this ticket')}
-              </Button>
-            )}
-            {owner && active && (
-              <NativeSelect
-                size='sm'
-                aria-label={t('Transfer')}
-                value=''
-                onChange={(e) => change('transfer', Number(e.target.value))}
-              >
-                <NativeSelectOption value=''>
-                  {t('Transfer')}
-                </NativeSelectOption>
-                {info?.agents
-                  ?.filter((a) => a.agent_id !== uid)
-                  .map((a) => (
-                    <NativeSelectOption key={a.agent_id} value={a.agent_id}>
-                      #{a.agent_id} · {num(a.load)}
-                    </NativeSelectOption>
-                  ))}
-              </NativeSelect>
-            )}
-            {owner && row.state === 'active' && (
-              <Button
-                variant='ghost'
-                size='xs'
-                onClick={() => change('waiting')}
-              >
-                {t('Waiting for customer')}
-              </Button>
-            )}
-            {!!row.agent_id && (
-              <span className='text-muted-foreground text-xs'>
-                {t('Agent')} #{row.agent_id}
-              </span>
-            )}
-          </>
-        )}
-        {!staff && row.state === 'ai' && (
-          <Button size='sm' variant='outline' onClick={() => change('handoff')}>
-            {t('Talk to a person')}
-          </Button>
-        )}
-        {!staff && queue && (
-          <>
-            <span className='text-xs'>
-              {t('People ahead: {{count}}', { count: row.ahead })} ·{' '}
-              {date(row.waiting_since)}
-            </span>
-            <Button variant='outline' size='xs' onClick={() => change('leave')}>
-              {t('Leave a ticket')}
-            </Button>
-            <Button variant='ghost' size='xs' onClick={() => change('cancel')}>
-              {t('Cancel queue')}
-            </Button>
-          </>
-        )}
-        {!done && (!staff || owner) && (
-          <Button
-            className='ms-auto'
-            size='xs'
-            variant='ghost'
-            onClick={() => change('resolve')}
-          >
-            {t('Mark resolved')}
-          </Button>
-        )}
-        {row.state === 'resolved' && (
-          <>
+      <div className='flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b px-4 py-2 [&:not(:has(>*:not(:empty)))]:hidden'>
+        <div className='flex min-w-0 flex-wrap items-center gap-1.5 empty:hidden'>
+          {staff && !done && (
+            <>
+              {(!row.agent_id || (owner && row.state === 'offered')) && (
+                <Button
+                  size='sm'
+                  disabled={busy}
+                  onClick={() => change('take')}
+                >
+                  {row.state === 'ai' ? t('Take over') : t('Take this ticket')}
+                </Button>
+              )}
+              {owner && active && (
+                <SupportSelect
+                  label={t('Transfer')}
+                  placeholder={t('Transfer')}
+                  items={transferItems}
+                  value={null}
+                  disabled={busy || !transferItems.length}
+                  onValueChange={(value) => change('transfer', value)}
+                />
+              )}
+              <SupportSelect
+                label={t('Priority')}
+                items={priorityItems}
+                value={row.priority}
+                disabled={busy}
+                onValueChange={(value) => change('priority', value)}
+              />
+            </>
+          )}
+          {staff && props.select && historyItems.length > 0 && (
+            <SupportSelect
+              label={t('Ticket history')}
+              placeholder={t('Ticket history')}
+              items={historyItems}
+              className='max-w-full'
+              value={null}
+              onValueChange={props.select}
+            />
+          )}
+          {!staff && row.state === 'ai' && (
             <Button
-              size='xs'
+              size='sm'
               variant='outline'
-              onClick={() => change('reopen')}
+              disabled={busy}
+              onClick={() => change('handoff')}
             >
-              {t('Reopen')}
+              {t('Talk to a person')}
             </Button>
-            <Button size='xs' variant='ghost' onClick={() => change('close')}>
-              {t('Close ticket')}
-            </Button>
-          </>
-        )}
-        {!staff && done && (
-          <div className='ms-auto flex items-center text-xs'>
-            {t('Rating')}
-            {[1, 2, 3, 4, 5].map((n) => (
+          )}
+          {!staff && queue && (
+            <>
+              <span className='text-muted-foreground text-xs'>
+                {t('People ahead: {{count}}', { count: row.ahead })} ·{' '}
+                {date(row.waiting_since)}
+              </span>
               <Button
-                key={n}
-                size='icon-xs'
-                variant='ghost'
-                aria-label={`${t('Rating')} ${num(n)}`}
-                onClick={() => change('rate', n)}
+                variant='outline'
+                size='sm'
+                disabled={busy}
+                onClick={() => change('leave')}
               >
-                <Star className={row.rating >= n ? 'fill-current' : ''} />
+                {t('Leave a ticket')}
               </Button>
-            ))}
-          </div>
-        )}
+              <Button
+                variant='ghost'
+                size='sm'
+                disabled={busy}
+                onClick={() => change('cancel')}
+              >
+                {t('Cancel queue')}
+              </Button>
+            </>
+          )}
+        </div>
+        <div className='ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5 empty:hidden'>
+          {owner && row.state === 'active' && (
+            <Button
+              variant='ghost'
+              size='sm'
+              disabled={busy}
+              onClick={() => change('waiting')}
+            >
+              {t('Waiting for customer')}
+            </Button>
+          )}
+          {!done && (!staff || owner) && (
+            <Button
+              variant='ghost'
+              size='sm'
+              disabled={busy}
+              onClick={() => change('resolve')}
+            >
+              {t('Mark resolved')}
+            </Button>
+          )}
+          {row.state === 'resolved' && (
+            <>
+              <Button
+                size='sm'
+                variant='outline'
+                disabled={busy}
+                onClick={() => change('reopen')}
+              >
+                {t('Reopen')}
+              </Button>
+              <Button
+                size='sm'
+                variant='ghost'
+                disabled={busy}
+                onClick={() => change('close')}
+              >
+                {t('Close ticket')}
+              </Button>
+            </>
+          )}
+          {!staff && done && (
+            <div
+              role='group'
+              aria-label={t('Rating')}
+              className='text-muted-foreground flex items-center gap-0.5 text-xs'
+            >
+              <span className='me-1'>{t('Rating')}</span>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Button
+                  key={n}
+                  size='icon-sm'
+                  variant='ghost'
+                  aria-label={`${t('Rating')} ${num(n)}`}
+                  aria-pressed={row.rating === n}
+                  disabled={busy}
+                  className={cn(
+                    'hover:text-warning focus-visible:text-warning [&:hover_svg]:fill-current [&:focus-visible_svg]:fill-current',
+                    row.rating >= n && 'text-warning [&_svg]:fill-current'
+                  )}
+                  onClick={() => change('rate', n)}
+                >
+                  <Star aria-hidden='true' />
+                </Button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
       <Conversation>
         <ConversationContent className='space-y-4 p-3'>

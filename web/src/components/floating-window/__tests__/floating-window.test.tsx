@@ -178,3 +178,42 @@ test('pressing a header button does not start a drag', () => {
     screen.getByRole('complementary', { name: 'Scratch pad' })
   ).toHaveStyle({ left: '100px', top: '20px' })
 })
+
+test('places optional actions beside the window controls and hides them when collapsed', async () => {
+  const user = userEvent.setup()
+  render(
+    <FloatingWindow
+      title='Support'
+      defaultPosition={{ x: 100, y: 20 }}
+      defaultWidth={414}
+      onClose={vi.fn()}
+      headerActions={<button type='button'>View ticket</button>}
+      contentClassName='flex flex-col overflow-hidden p-0'
+    >
+      <p>body</p>
+    </FloatingWindow>
+  )
+  const action = screen.getByRole('button', { name: 'View ticket' })
+  const collapse = screen.getByRole('button', { name: 'Collapse panel' })
+  const close = screen.getByRole('button', { name: 'Close panel' })
+  expect(action.parentElement).toBe(collapse.parentElement)
+  expect(action.parentElement).toBe(close.parentElement)
+  expect(action.parentElement).toHaveClass('flex', 'items-center')
+  expect(screen.getByText('body').parentElement).toHaveClass(
+    'flex-col',
+    'overflow-hidden',
+    'p-0'
+  )
+  expect(screen.getByText('body').parentElement).not.toHaveClass(
+    'overflow-y-auto',
+    'px-4',
+    'py-3'
+  )
+
+  await user.click(collapse)
+
+  expect(
+    screen.queryByRole('button', { name: 'View ticket' })
+  ).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Expand panel' })).toBeVisible()
+})

@@ -1,5 +1,7 @@
 import { useTranslation } from 'react-i18next'
 
+import { cn } from '@/lib/utils'
+
 import { openSupport, type SupportInfo, type Panel } from './api'
 import { Composer } from './Composer'
 import { TicketList } from './Inbox'
@@ -17,7 +19,12 @@ export default function PanelContent(props: {
     ? t('Online support')
     : t('No agents online. Leave a ticket for follow-up.')
   return (
-    <div className='flex h-full min-h-0 flex-1 flex-col'>
+    <div
+      className={cn(
+        'flex min-h-0 flex-1 flex-col',
+        !panel.id && !panel.staff && 'overflow-y-auto'
+      )}
+    >
       {panel.id ? (
         <Transcript
           id={panel.id}
@@ -29,23 +36,28 @@ export default function PanelContent(props: {
       ) : (
         <>
           {!panel.staff && (
-            <>
-              <p className='text-muted-foreground flex items-center gap-2 px-3 py-2 text-sm'>
+            <section
+              className='shrink-0 border-b'
+              aria-label={t('Describe your issue')}
+            >
+              <p className='text-muted-foreground flex items-start gap-2 px-4 pt-3 text-sm'>
                 <span
-                  className={
+                  aria-hidden='true'
+                  className={cn(
+                    'mt-1.5 size-2 shrink-0 rounded-full',
                     info.online || info.ai
-                      ? 'size-2 rounded-full bg-emerald-500'
-                      : 'bg-muted-foreground size-2 rounded-full'
-                  }
+                      ? 'bg-emerald-500'
+                      : 'bg-muted-foreground'
+                  )}
                 />
-                {info.welcome?.[i18n.language] ||
+                {info.welcome?.[i18n.resolvedLanguage || i18n.language] ||
                   info.welcome?.en ||
                   (info.ai ? t('AI assistant') : availability)}
               </p>
               <Composer staff={false} reference={panel.ref} onSent={select} />
-            </>
+            </section>
           )}
-          <h4 className='border-t px-3 pt-3 text-xs font-medium'>
+          <h4 className='bg-muted/30 px-4 py-2.5 text-sm font-medium'>
             {panel.staff ? t('Support queue') : t('Ticket history')}
           </h4>
           <TicketList

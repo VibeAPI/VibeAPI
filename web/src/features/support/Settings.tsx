@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { TriangleAlert } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
@@ -12,13 +13,19 @@ import { SectionPageLayout } from '@/components/layout'
 import { LoadingState } from '@/components/loading-state'
 import { PasswordInput } from '@/components/password-input'
 import { Button } from '@/components/ui/button'
+import { Field, FieldLabel, FieldLegend, FieldSet } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
+import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import { INTERFACE_LANGUAGE_OPTIONS } from '@/i18n/languages'
+import {
+  convertDetectedLanguage,
+  INTERFACE_LANGUAGE_OPTIONS,
+  normalizeInterfaceLanguage,
+} from '@/i18n/languages'
 
 import { request, useViewer } from './api'
+import { SupportSelect } from './SupportSelect'
 
 const schema = z.object({
   enabled: z.boolean(),
@@ -65,7 +72,10 @@ function SettingsForm(props: { config: Saved }) {
     cache = useQueryClient(),
     uid = useViewer(),
     [confirm, setConfirm] = useState(false),
-    [language, setLanguage] = useState(i18n.language)
+    [language, setLanguage] = useState(() =>
+      normalizeInterfaceLanguage(i18n.resolvedLanguage || i18n.language)
+    )
+  const id = useId()
   const form = useForm<Config>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -99,7 +109,6 @@ function SettingsForm(props: { config: Saved }) {
     translate: t('Automatic translation'),
     email: t('Email alerts'),
     notify_customer: t('Notify customer by email'),
-    clear: t('Remove saved secrets'),
   }
   const limits = {
     capacity: t('Concurrent chats'),
@@ -115,11 +124,46 @@ function SettingsForm(props: { config: Saved }) {
     () => setConfirm(true),
     () => toast.error(t('Request failed'))
   )
-  const locales = INTERFACE_LANGUAGE_OPTIONS.map((l) => (
-    <NativeSelectOption key={l.code} value={l.code}>
-      {l.label}
-    </NativeSelectOption>
-  ))
+  const locales = INTERFACE_LANGUAGE_OPTIONS.map((language) => ({
+    value: language.code,
+    label: language.label,
+  }))
+  const savedLanguage = props.config.agent_language
+  const savedLanguageCode = convertDetectedLanguage(savedLanguage)
+  const agentLocales: { value: string; label: string }[] = locales.map(
+    (language) => ({
+      ...language,
+      value:
+        language.value === savedLanguageCode ? savedLanguage : language.value,
+    })
+  )
+  if (
+    savedLanguage &&
+    !agentLocales.some((language) => language.value === savedLanguage)
+  ) {
+    agentLocales.unshift({ value: savedLanguage, label: savedLanguage })
+  }
+  const aiFields = [
+    {
+      name: 'mode',
+      label: t('Customer support'),
+      items: [
+        { value: 'manual', label: t('Manual only') },
+        { value: 'ai', label: t('AI first') },
+        { value: 'human', label: t('Human first') },
+      ],
+    },
+    {
+      name: 'protocol',
+      label: t('Agent protocol'),
+      items: [
+        { value: 'chat', label: 'Chat Completions' },
+        { value: 'responses', label: 'Responses' },
+        { value: 'custom', label: t('Custom agent') },
+      ],
+    },
+    { name: 'agent_language', label: t('Agent language'), items: agentLocales },
+  ] as const
   return (
     <SectionPageLayout>
       <SectionPageLayout.Title>{t('Support settings')}</SectionPageLayout.Title>
@@ -132,10 +176,12 @@ function SettingsForm(props: { config: Saved }) {
         <form
           id='support-settings'
           onSubmit={submit}
-          className='mx-auto grid max-w-5xl gap-5 pb-10 text-sm [&_fieldset]:grid [&_fieldset]:gap-4 [&_fieldset]:rounded-xl [&_fieldset]:border [&_fieldset]:p-5 [&_label]:grid [&_label]:gap-1.5 [&_legend]:px-2 [&_legend]:font-semibold'
+          className='mx-auto grid max-w-5xl gap-5 pb-10 text-sm'
         >
-          <fieldset>
-            <legend>{t('Support team')}</legend>
+          <FieldSet className='min-w-0 rounded-xl border p-4 sm:p-5'>
+            <FieldLegend variant='label' className='px-2'>
+              {t('Support team')}
+            </FieldLegend>
             <div className='grid gap-3 sm:grid-cols-3'>
               {(Object.keys(toggles) as (keyof typeof toggles)[]).map((k) => (
                 <Controller
@@ -143,28 +189,28 @@ function SettingsForm(props: { config: Saved }) {
                   name={k}
                   control={form.control}
                   render={({ field }) => (
-                    <label className='grid-cols-[auto_1fr] items-center'>
+                    <Label className='flex items-center gap-2 leading-snug'>
                       <Switch
                         checked={field.value}
                         onCheckedChange={field.onChange}
                       />
                       {toggles[k]}
-                    </label>
+                    </Label>
                   )}
                 />
               ))}
             </div>
-            <label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Agent user IDs (comma-separated)')}
               <Input
                 placeholder='12, 24'
                 {...form.register('staff')}
                 aria-invalid={!!form.formState.errors.staff}
               />
-            </label>
+            </Label>
             <div className='grid gap-3 sm:grid-cols-3'>
               {(Object.keys(limits) as (keyof typeof limits)[]).map((k) => (
-                <label key={k}>
+                <Label key={k} className='grid gap-1.5 leading-snug'>
                   {limits[k]}
                   <Input
                     type='number'
@@ -172,105 +218,101 @@ function SettingsForm(props: { config: Saved }) {
                     {...form.register(k, { valueAsNumber: true })}
                     aria-invalid={!!form.formState.errors[k]}
                   />
-                </label>
+                </Label>
               ))}
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>{t('AI assistant')}</legend>
+          </FieldSet>
+          <FieldSet className='min-w-0 rounded-xl border p-4 sm:p-5'>
+            <FieldLegend variant='label' className='px-2'>
+              {t('AI assistant')}
+            </FieldLegend>
             <p className='text-muted-foreground text-xs'>
               {t(
                 'Use a public HTTPS endpoint. For Chat Completions or Responses, enter the base URL including /v1.'
               )}
             </p>
-            <div className='flex flex-wrap gap-4'>
-              <label>
-                {t('Customer support')}
-                <NativeSelect {...form.register('mode')}>
-                  <NativeSelectOption value='manual'>
-                    {t('Manual only')}
-                  </NativeSelectOption>
-                  <NativeSelectOption value='ai'>
-                    {t('AI first')}
-                  </NativeSelectOption>
-                  <NativeSelectOption value='human'>
-                    {t('Human first')}
-                  </NativeSelectOption>
-                </NativeSelect>
-              </label>
-              <label>
-                {t('Agent protocol')}
-                <NativeSelect {...form.register('protocol')}>
-                  <NativeSelectOption value='chat'>
-                    Chat Completions
-                  </NativeSelectOption>
-                  <NativeSelectOption value='responses'>
-                    Responses
-                  </NativeSelectOption>
-                  <NativeSelectOption value='custom'>
-                    {t('Custom agent')}
-                  </NativeSelectOption>
-                </NativeSelect>
-              </label>
-              <label>
-                {t('Agent language')}
-                <NativeSelect {...form.register('agent_language')}>
-                  {locales}
-                </NativeSelect>
-              </label>
+            <div className='grid items-end gap-3 sm:grid-cols-3'>
+              {aiFields.map((item) => (
+                <Controller
+                  key={item.name}
+                  name={item.name}
+                  control={form.control}
+                  render={({ field }) => (
+                    <Field className='min-w-0 gap-1.5'>
+                      <FieldLabel htmlFor={`${id}-${item.name}`}>
+                        {item.label}
+                      </FieldLabel>
+                      <SupportSelect
+                        id={`${id}-${item.name}`}
+                        label={item.label}
+                        size='default'
+                        className='w-full min-w-0'
+                        items={item.items}
+                        name={field.name}
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        onBlur={field.onBlur}
+                        triggerRef={field.ref}
+                      />
+                    </Field>
+                  )}
+                />
+              ))}
             </div>
-            <label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('AI endpoint')}
               <Input
                 type='url'
                 placeholder='https://api.example.com/v1'
                 {...form.register('endpoint')}
               />
-            </label>
-            <label>
+            </Label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('API key')}
               <PasswordInput
-                placeholder={t('Keep blank to retain existing secrets')}
+                placeholder={t('Leave blank to keep the saved key')}
                 autoComplete='new-password'
                 {...form.register('api_key')}
               />
-            </label>
-            <label>
+            </Label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Model or agent ID')}
               <Input {...form.register('model')} />
-            </label>
-            <label>
+            </Label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Agent instructions')}
               <Textarea {...form.register('instructions')} />
-            </label>
-            <label>
+            </Label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Knowledge base')}
               <Textarea {...form.register('knowledge')} />
-            </label>
-          </fieldset>
-          <fieldset>
-            <legend>{t('Support notifications')}</legend>
+            </Label>
+          </FieldSet>
+          <FieldSet className='min-w-0 rounded-xl border p-4 sm:p-5'>
+            <FieldLegend variant='label' className='px-2'>
+              {t('Support notifications')}
+            </FieldLegend>
             <p className='text-muted-foreground text-xs'>
               {t(
                 'Email and Webhook can be enabled together. Leave the address blank to notify the site owner.'
               )}
             </p>
-            <label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Alert email')}
               <Input type='email' {...form.register('address')} />
-            </label>
+            </Label>
             <p className='text-muted-foreground text-xs'>
               {t('Keep blank to retain existing secrets')}
             </p>
             {(Object.keys(credentials) as (keyof typeof credentials)[]).map(
               (k) => (
-                <label key={k}>
+                <Label key={k} className='grid gap-1.5 leading-snug'>
                   {credentials[k]}
                   <PasswordInput
                     autoComplete='new-password'
                     {...form.register(k)}
                   />
-                </label>
+                </Label>
               )
             )}
             {form.formState.isDirty && (
@@ -296,31 +338,72 @@ function SettingsForm(props: { config: Saved }) {
                 {t('Test notifications')}
               </Button>
             </div>
-          </fieldset>
-          <fieldset>
-            <legend>{t('Multi-language replies')}</legend>
-            <NativeSelect
-              aria-label={t('Customer language')}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-            >
-              {locales}
-            </NativeSelect>
-            <label>
+          </FieldSet>
+          <FieldSet className='min-w-0 rounded-xl border p-4 sm:p-5'>
+            <FieldLegend variant='label' className='px-2'>
+              {t('Multi-language replies')}
+            </FieldLegend>
+            <Field className='w-full max-w-xs gap-1.5'>
+              <FieldLabel htmlFor={`${id}-customer-language`}>
+                {t('Customer language')}
+              </FieldLabel>
+              <SupportSelect
+                id={`${id}-customer-language`}
+                label={t('Customer language')}
+                size='default'
+                className='w-full min-w-0'
+                items={locales}
+                value={language}
+                onValueChange={setLanguage}
+              />
+            </Field>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Welcome message')}
               <Textarea
                 key={`welcome-${language}`}
                 {...form.register(`welcome.${language}`)}
               />
-            </label>
-            <label>
+            </Label>
+            <Label className='grid gap-1.5 leading-snug'>
               {t('Reply templates (one per line)')}
               <Textarea
                 key={`reply-${language}`}
                 {...form.register(`replies.${language}`)}
               />
-            </label>
-          </fieldset>
+            </Label>
+          </FieldSet>
+          <Controller
+            name='clear'
+            control={form.control}
+            render={({ field }) => (
+              <div className='border-destructive/30 bg-destructive/5 flex items-start gap-3 rounded-xl border p-4'>
+                <TriangleAlert
+                  className='text-destructive mt-0.5 size-4 shrink-0'
+                  aria-hidden='true'
+                />
+                <div className='min-w-0 flex-1 space-y-1'>
+                  <Label
+                    htmlFor={`${id}-clear`}
+                    className='text-destructive leading-snug'
+                  >
+                    {t('Remove saved secrets')}
+                  </Label>
+                  <p
+                    id={`${id}-clear-description`}
+                    className='text-muted-foreground text-xs'
+                  >
+                    {t('This action cannot be undone.')}
+                  </p>
+                </div>
+                <Switch
+                  id={`${id}-clear`}
+                  aria-describedby={`${id}-clear-description`}
+                  checked={field.value}
+                  onCheckedChange={field.onChange}
+                />
+              </div>
+            )}
+          />
         </form>
         <ConfirmDialog
           title={t('Support settings')}

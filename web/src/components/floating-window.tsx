@@ -56,6 +56,11 @@ type FloatingWindowProps = {
   minHeight?: number
   /** Small element rendered beside the title, e.g. a count badge. */
   badge?: ReactNode
+  /** Actions shown only in the expanded header, before collapse and close. */
+  headerActions?: ReactNode
+  contentClassName?: string
+  /** Use the title as the expand button in the collapsed pill. */
+  compactCollapsed?: boolean
   footer?: ReactNode
   /**
    * Persists position, size and collapsed state in `localStorage` under this
@@ -114,7 +119,12 @@ function readStoredState(key?: string): FloatingWindowState | null {
     const parsed: unknown = JSON.parse(raw)
     if (!parsed || typeof parsed !== 'object') return null
     const stored = parsed as Record<string, unknown>
-    if (typeof stored.x !== 'number' || typeof stored.y !== 'number') {
+    if (
+      typeof stored.x !== 'number' ||
+      !Number.isFinite(stored.x) ||
+      typeof stored.y !== 'number' ||
+      !Number.isFinite(stored.y)
+    ) {
       return null
     }
     return {
@@ -134,6 +144,7 @@ function clampPosition(
   position: FloatingWindowPosition,
   width: number
 ): FloatingWindowPosition {
+  if (typeof window === 'undefined') return position
   const maxX = Math.max(
     VIEWPORT_MARGIN,
     window.innerWidth - width - VIEWPORT_MARGIN
@@ -152,6 +163,7 @@ function clampSize(
   size: FloatingWindowSize,
   limits: { minWidth: number; minHeight: number }
 ): FloatingWindowSize {
+  if (typeof window === 'undefined') return size
   const maxWidth = Math.max(
     limits.minWidth,
     window.innerWidth - VIEWPORT_MARGIN * 2
@@ -367,6 +379,8 @@ export function FloatingWindow(props: FloatingWindowProps) {
     left: state.position.x,
     top: state.position.y,
   }
+  const expand = () =>
+    setState((previous) => ({ ...previous, collapsed: false }))
 
   if (state.collapsed) {
     return (
@@ -382,28 +396,41 @@ export function FloatingWindow(props: FloatingWindowProps) {
           className='text-muted-foreground size-3.5 shrink-0'
           aria-hidden='true'
         />
-        <span className='text-sm font-semibold'>{props.title}</span>
-        {props.badge}
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon-xs'
-          aria-label={t('Expand panel')}
-          onClick={() =>
-            setState((previous) => ({ ...previous, collapsed: false }))
-          }
-        >
-          <ChevronsUpDown aria-hidden='true' />
-        </Button>
-        <Button
-          type='button'
-          variant='ghost'
-          size='icon-xs'
-          aria-label={t('Close panel')}
-          onClick={props.onClose}
-        >
-          <X aria-hidden='true' />
-        </Button>
+        {props.compactCollapsed ? (
+          <Button
+            type='button'
+            variant='ghost'
+            size='sm'
+            className='rounded-full'
+            aria-label={t('Expand panel')}
+            onClick={expand}
+          >
+            {props.title}
+          </Button>
+        ) : (
+          <>
+            <span className='text-sm font-semibold'>{props.title}</span>
+            {props.badge}
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon-xs'
+              aria-label={t('Expand panel')}
+              onClick={expand}
+            >
+              <ChevronsUpDown aria-hidden='true' />
+            </Button>
+            <Button
+              type='button'
+              variant='ghost'
+              size='icon-xs'
+              aria-label={t('Close panel')}
+              onClick={props.onClose}
+            >
+              <X aria-hidden='true' />
+            </Button>
+          </>
+        )}
       </div>
     )
   }
@@ -432,11 +459,12 @@ export function FloatingWindow(props: FloatingWindowProps) {
           className='text-muted-foreground size-3.5 shrink-0'
           aria-hidden='true'
         />
-        <h3 id={`${id}-title`} className='text-sm font-semibold'>
+        <h3 id={`${id}-title`} className='min-w-0 text-sm font-semibold'>
           {props.title}
         </h3>
         {props.badge}
-        <div className='ml-auto flex items-center gap-1'>
+        <div className='ms-auto flex shrink-0 items-center gap-1'>
+          {props.headerActions}
           <Button
             type='button'
             variant='ghost'
@@ -459,7 +487,12 @@ export function FloatingWindow(props: FloatingWindowProps) {
           </Button>
         </div>
       </header>
-      <div className='min-h-0 flex-1 overflow-y-auto px-4 py-3'>
+      <div
+        className={cn(
+          'min-h-0 flex-1 overflow-y-auto px-4 py-3',
+          props.contentClassName
+        )}
+      >
         {props.children}
       </div>
       {props.footer && (
