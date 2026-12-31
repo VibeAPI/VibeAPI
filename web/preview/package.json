@@ -1,0 +1,9 @@
+{
+  "name": "vibeapi-preview",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@ordoeden/preview-kit": "git+ssh://git@github.com/OrdoEden/PreviewKit.git#v1.0.1",
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "extends": "../tsconfig.app.json",
+  "include": [
+    "./*.ts",
+    "./*.tsx",
+    "../rsbuild.preview.config.ts",
+    "../src/env.d.ts",
+    "../src/tanstack-table.d.ts"
+  ]
+}
