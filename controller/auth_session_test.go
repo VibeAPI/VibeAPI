@@ -16,6 +16,31 @@ import (
 	"gorm.io/gorm"
 )
 
+func TestRefreshAuthKeepsCookieWhenSessionStoreIsUnavailable(t *testing.T) {
+	previousDB, previousRedis := model.DB, common.RedisEnabled
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	require.NoError(t, err)
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	require.NoError(t, sqlDB.Close())
+	model.DB, common.RedisEnabled = db, false
+	t.Cleanup(func() { model.DB, common.RedisEnabled = previousDB, previousRedis })
+
+	gin.SetMode(gin.TestMode)
+	recorder := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(recorder)
+	c.Request = httptest.NewRequest(http.MethodPost, "/api/user/auth/refresh", nil)
+	c.Request.AddCookie(&http.Cookie{
+		Name:  service.RefreshCookieName,
+		Value: "19c47fce-4ed5-4569-a783-fa86a45a4c3a.test-refresh-secret",
+	})
+
+	RefreshAuth(c)
+
+	assert.Equal(t, http.StatusInternalServerError, recorder.Code)
+	assert.Empty(t, recorder.Header().Values("Set-Cookie"))
+}
+
 func TestAuthLogoutRejectsRefreshCookieSessionMismatch(t *testing.T) {
 	previousDB := model.DB
 	previousRedis := common.RedisEnabled
