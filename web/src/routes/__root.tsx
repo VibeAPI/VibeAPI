@@ -25,7 +25,7 @@ import {
   useNavigate,
 } from '@tanstack/react-router'
 import { TanStackRouterDevtools } from '@tanstack/react-router-devtools'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
@@ -43,6 +43,10 @@ import {
 import { subscribeAuthSessionEvents } from '@/lib/auth-session-sync'
 import { resolveLegacyRoute } from '@/lib/legacy-route'
 import { useAuthStore } from '@/stores/auth-store'
+
+const DebugDevTools = import.meta.env.VIBEAPI_DEBUG_BUILD
+  ? lazy(() => import('@/components/debug-devtools'))
+  : null
 
 function RootComponent() {
   const navigate = useNavigate()
@@ -102,6 +106,11 @@ function RootComponent() {
           <ReactQueryDevtools buttonPosition='bottom-left' />
           <TanStackRouterDevtools position='bottom-right' />
         </>
+      )}
+      {DebugDevTools && (
+        <Suspense fallback={null}>
+          <DebugDevTools />
+        </Suspense>
       )}
     </ThemeCustomizationProvider>
   )

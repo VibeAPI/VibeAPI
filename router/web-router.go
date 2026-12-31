@@ -17,10 +17,11 @@ import (
 type WebAssets struct {
 	BuildFS   embed.FS
 	IndexPage []byte
+	Directory string
 }
 
 func SetWebRouter(router *gin.Engine, assets WebAssets, pluginDispatcher gin.HandlerFunc) {
-	frontendFS := common.EmbedFolder(assets.BuildFS, "web/dist")
+	frontendFS := common.EmbedFolder(assets.BuildFS, assets.Directory)
 
 	router.NoRoute(
 		pluginDispatcher,

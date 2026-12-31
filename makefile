@@ -7,8 +7,9 @@ DEV_API_SERVICE = new-api
 DEV_POSTGRES_DB = new-api
 DEV_POSTGRES_USER = root
 DEV_SQLITE_PATH ?= one-api.db
+DEBUG_VERSION ?= $(shell cat VERSION)-debug
 
-.PHONY: all build-web build-all-web start-api dev dev-api dev-api-rebuild dev-web reset-setup test
+.PHONY: all build-web build-all-web debug-package start-api dev dev-api dev-api-rebuild dev-web reset-setup test
 
 all: build-all-web start-api
 
@@ -18,6 +19,15 @@ build-web:
 	@cd $(WEB_DIR) && DISABLE_ESLINT_PLUGIN='true' VITE_REACT_APP_VERSION=$$(cat ../VERSION) bun run build
 
 build-all-web: build-web
+
+debug-package:
+	@cd $(WEB_DIR) && bun install --frozen-lockfile
+	@cd $(WEB_DIR) && VITE_REACT_APP_VERSION="$(DEBUG_VERSION)" bun run rsbuild build --config rsbuild.debug.config.ts --no-env
+	@mkdir -p build
+	@GOWORK=off GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -tags vibeapi_debug \
+		-gcflags='github.com/QuantumNous/new-api/...=-N -l' \
+		-ldflags="-X github.com/QuantumNous/new-api/common.Version=$(DEBUG_VERSION)" \
+		-o build/vibeapi-linux-amd64-debug .
 
 start-api:
 	@echo "Starting api dev server..."
@@ -39,11 +49,11 @@ dev-web:
 
 dev: dev-api dev-web
 
-# The main package embeds the ignored web/dist output and is covered after build-web.
+# The main and web asset packages require the ignored web/dist output.
 test:
 	@echo "Testing root Go module..."
 	@root_module=$$(GOWORK=off go list -m); \
-		root_packages=$$(GOWORK=off go list -e ./... | grep -vxF "$$root_module"); \
+		root_packages=$$(GOWORK=off go list -e ./... | grep -vxF -e "$$root_module" -e "$$root_module/web"); \
 		GOWORK=off go test $$root_packages
 	@echo "Testing relaykit Go module..."
 	@cd relaykit && GOWORK=off go test ./...

@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"embed"
 	"errors"
 	"fmt"
 	"log"
@@ -33,6 +32,7 @@ import (
 	"github.com/QuantumNous/new-api/service/authz"
 	_ "github.com/QuantumNous/new-api/setting/performance_setting"
 	"github.com/QuantumNous/new-api/setting/ratio_setting"
+	webassets "github.com/QuantumNous/new-api/web"
 
 	"github.com/bytedance/gopkg/util/gopool"
 	"github.com/gin-gonic/gin"
@@ -41,11 +41,7 @@ import (
 	_ "net/http/pprof"
 )
 
-//go:embed web/dist
-var buildFS embed.FS
-
-//go:embed web/dist/index.html
-var indexPage []byte
+var indexPage = webassets.IndexPage
 
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "plugin" {
@@ -203,8 +199,9 @@ func main() {
 
 	// 设置路由
 	router.SetRouter(server, router.WebAssets{
-		BuildFS:   buildFS,
+		BuildFS:   webassets.BuildFS,
 		IndexPage: indexPage,
+		Directory: webassets.Directory,
 	})
 	var port = os.Getenv("PORT")
 	if port == "" {

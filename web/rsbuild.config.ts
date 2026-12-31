@@ -56,6 +56,9 @@ export default defineConfig(({ envMode }) => {
       entry: {
         index: './src/main.tsx',
       },
+      define: {
+        'import.meta.env.VIBEAPI_DEBUG_BUILD': 'false',
+      },
     },
     resolve: {
       alias: {
