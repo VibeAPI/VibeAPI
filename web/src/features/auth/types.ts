@@ -36,12 +36,25 @@ export interface TwoFAPayload {
   flow_token: string
 }
 
+export interface SignupAttribution {
+  utm_source?: string
+  utm_medium?: string
+  utm_campaign?: string
+  utm_content?: string
+  utm_term?: string
+  referrer?: string
+  entry_site?: string
+  landing_page?: string
+  cta_pos?: string
+}
+
 export interface RegisterPayload {
   username: string
   password: string
   email?: string
   verification_code?: string
   aff_code?: string
+  attribution?: SignupAttribution
   turnstile?: string
 }
 

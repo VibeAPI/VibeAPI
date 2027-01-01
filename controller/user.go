@@ -223,12 +223,38 @@ func Register(c *gin.Context) {
 		common.ApiErrorI18n(c, i18n.MsgUserPasswordRegisterDisabled)
 		return
 	}
-	var user model.User
-	err := common.DecodeJson(c.Request.Body, &user)
+	type registerRequest struct {
+		model.User
+		FlatUtmSource   string                   `json:"utm_source"`
+		FlatUtmMedium   string                   `json:"utm_medium"`
+		FlatUtmCampaign string                   `json:"utm_campaign"`
+		FlatUtmContent  string                   `json:"utm_content"`
+		FlatUtmTerm     string                   `json:"utm_term"`
+		FlatReferrer    string                   `json:"referrer"`
+		FlatEntrySite   string                   `json:"entry_site"`
+		FlatLandingPage string                   `json:"landing_page"`
+		FlatCtaPos      string                   `json:"cta_pos"`
+		Attribution     *model.SignupAttribution `json:"attribution,omitempty"`
+	}
+	var req registerRequest
+	err := common.DecodeJson(c.Request.Body, &req)
 	if err != nil {
 		common.ApiErrorI18n(c, i18n.MsgInvalidParams)
 		return
 	}
+	user := req.User
+	flatAttribution := model.SignupAttribution{
+		UtmSource:   req.FlatUtmSource,
+		UtmMedium:   req.FlatUtmMedium,
+		UtmCampaign: req.FlatUtmCampaign,
+		UtmContent:  req.FlatUtmContent,
+		UtmTerm:     req.FlatUtmTerm,
+		Referrer:    req.FlatReferrer,
+		EntrySite:   req.FlatEntrySite,
+		LandingPage: req.FlatLandingPage,
+		CtaPos:      req.FlatCtaPos,
+	}
+	attribution := flatAttribution.MergeFallback(req.Attribution).Normalize()
 	user.Username = strings.TrimSpace(user.Username)
 	user.Email = model.NormalizeEmail(user.Email)
 	if user.Username == "" {
@@ -274,11 +300,12 @@ func Register(c *gin.Context) {
 	affCode := user.AffCode // this code is the inviter's code, not the user's own code
 	inviterId, _ := model.GetUserIdByAffCode(affCode)
 	cleanUser := model.User{
-		Username:    user.Username,
-		Password:    user.Password,
-		DisplayName: user.Username,
-		InviterId:   inviterId,
-		Role:        common.RoleCommonUser, // 明确设置角色为普通用户
+		Username:          user.Username,
+		Password:          user.Password,
+		DisplayName:       user.Username,
+		InviterId:         inviterId,
+		SignupAttribution: attribution,
+		Role:              common.RoleCommonUser, // 明确设置角色为普通用户
 	}
 	if common.EmailVerificationEnabled {
 		cleanUser.Email = user.Email

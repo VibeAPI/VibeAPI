@@ -23,9 +23,16 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { api, type RefreshOutcome } from '@/lib/api'
 import type { AuthBundle } from '@/stores/auth-store'
 
-import { executeLogout } from './api'
+import { createOAuthAuthorization, executeLogout } from './api'
 import { useOAuthLogin } from './hooks/use-oauth-login'
 import { consumeOAuthLoginRedirect } from './lib/oauth-callback-mode'
+import {
+  captureAffiliateCodeFromSearch,
+  captureSignupAttribution,
+  clearAffiliateCode,
+  clearSignupAttribution,
+  saveAffiliateCode,
+} from './lib/storage'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -177,5 +184,105 @@ describe('logout coordination', () => {
         refresh: async () => transient,
       })
     ).rejects.toBe(originalError)
+  })
+})
+
+describe('OAuth state attribution and affiliate sanitization', () => {
+  afterEach(() => {
+    window.localStorage.clear()
+    window.sessionStorage.clear()
+    clearAffiliateCode()
+    clearSignupAttribution()
+  })
+
+  test('sends override affiliate and merged attribution when localStorage writes and removals fail', async () => {
+    const startMs = Date.now()
+    saveAffiliateCode('old-code', startMs)
+    captureSignupAttribution(
+      '?utm_source=first',
+      '',
+      'https://app.example.com',
+      '/sign-up',
+      startMs
+    )
+
+    const origSetItem = Storage.prototype.setItem
+    const origRemoveItem = Storage.prototype.removeItem
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string
+    ) {
+      if (this === window.localStorage) {
+        throw new Error('quota exceeded')
+      }
+      return origSetItem.call(this, key, value)
+    })
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (
+      this: Storage,
+      key: string
+    ) {
+      if (this === window.localStorage) {
+        throw new Error('remove blocked')
+      }
+      return origRemoveItem.call(this, key)
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const post = vi.spyOn(api, 'post').mockResolvedValue({
+      data: { success: true, data: 'flow-token-1' },
+    })
+
+    captureAffiliateCodeFromSearch(
+      '?aff=next-code',
+      'https://app.example.com',
+      '/sign-up',
+      startMs
+    )
+    captureSignupAttribution(
+      '?entry_site=exampleportal&landing_page=/pricing',
+      '',
+      'https://app.example.com',
+      '/sign-up',
+      startMs
+    )
+
+    // Confirm underlying localStorage still holds the stale record (not falsely overwritten).
+    expect(window.localStorage.getItem('aff')).toBe('old-code')
+
+    const res = await createOAuthAuthorization('github', 'login')
+    expect(res.state).toBe('flow-token-1')
+    expect(post).toHaveBeenCalledWith(
+      '/api/oauth/state',
+      expect.objectContaining({
+        provider: 'github',
+        intent: 'login',
+        aff: 'next-code',
+        attribution: {
+          utm_source: 'first',
+          entry_site: 'exampleportal',
+          landing_page: '/pricing',
+        },
+      }),
+      expect.anything()
+    )
+  })
+
+  test('omits oversized (>32 byte) or non-ASCII affiliate codes without fabricating another code', async () => {
+    for (const invalidAff of [
+      'a'.repeat(33),
+      'ab🚀cd',
+      `${'a'.repeat(30)}🚀bc`,
+    ]) {
+      window.localStorage.setItem('aff', invalidAff)
+      const post = vi.spyOn(api, 'post').mockResolvedValue({
+        data: { success: true, data: 'flow-token-2' },
+      })
+
+      await createOAuthAuthorization('github', 'login')
+      const [, body] = post.mock.calls.at(-1) ?? []
+      expect(body).toMatchObject({ provider: 'github', intent: 'login' })
+      expect((body as { aff?: string }).aff).toBeUndefined()
+      post.mockRestore()
+    }
   })
 })
