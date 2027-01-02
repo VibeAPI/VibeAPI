@@ -19,11 +19,17 @@ For commercial licensing, please contact support@quantumnous.com
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
 import { AuthenticatedLayout } from '@/components/layout'
+import {
+  captureAffiliateCodeFromSearch,
+  captureSignupAttribution,
+  formatHashSuffix,
+  sameNormalizedPath,
+} from '@/features/auth/lib/storage'
 import { resolveAuthentication } from '@/lib/auth-session'
 import { useAuthStore } from '@/stores/auth-store'
 
 export const Route = createFileRoute('/_authenticated')({
-  beforeLoad: async ({ location }) => {
+  beforeLoad: async ({ location, preload }) => {
     // The root guard may have skipped its refresh because no session hint was
     // present. That skip is an optimization for public pages and must not
     // decide a protected route, so resolve against the server before
@@ -33,9 +39,32 @@ export const Route = createFileRoute('/_authenticated')({
     const { auth } = useAuthStore.getState()
 
     if (!auth.user || !auth.accessToken) {
+      const rawMatchesWindow =
+        typeof window !== 'undefined' &&
+        sameNormalizedPath(window.location.pathname, location.pathname)
+      const rawSearch =
+        rawMatchesWindow && window.location.search
+          ? window.location.search
+          : location.searchStr
+      const rawHref = rawMatchesWindow
+        ? `${window.location.pathname}${rawSearch}${window.location.hash}`
+        : `${location.pathname}${rawSearch}${formatHashSuffix(location.hash)}`
+      if (!preload && typeof window !== 'undefined') {
+        captureAffiliateCodeFromSearch(
+          rawSearch,
+          window.location.origin,
+          location.pathname
+        )
+        captureSignupAttribution(
+          rawSearch,
+          document.referrer,
+          window.location.origin,
+          location.pathname
+        )
+      }
       throw redirect({
         to: '/sign-in',
-        search: { redirect: location.href },
+        search: { redirect: rawHref },
       })
     }
   },

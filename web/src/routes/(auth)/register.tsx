@@ -18,11 +18,25 @@ For commercial licensing, please contact support@quantumnous.com
 */
 import { createFileRoute, redirect } from '@tanstack/react-router'
 
+import {
+  formatHashSuffix,
+  sameNormalizedPath,
+} from '@/features/auth/lib/storage'
+
 export const Route = createFileRoute('/(auth)/register')({
   beforeLoad: ({ location }) => {
+    const rawMatchesWindow =
+      typeof window !== 'undefined' &&
+      sameNormalizedPath(window.location.pathname, location.pathname)
+    const rawSearch =
+      rawMatchesWindow && window.location.search
+        ? window.location.search
+        : location.searchStr
+    const hashSuffix = rawMatchesWindow
+      ? window.location.hash
+      : formatHashSuffix(location.hash)
     throw redirect({
-      to: '/sign-up',
-      search: location.search,
+      href: `/sign-up${rawSearch}${hashSuffix}`,
       replace: true,
     })
   },

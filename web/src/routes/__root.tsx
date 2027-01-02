@@ -30,7 +30,18 @@ import { lazy, Suspense, useEffect } from 'react'
 import { NavigationProgress } from '@/components/navigation-progress'
 import { Toaster } from '@/components/ui/sonner'
 import { ThemeCustomizationProvider } from '@/context/theme-customization-provider'
-import { saveAffiliateCode } from '@/features/auth/lib/storage'
+import {
+  captureAffiliateCodeFromSearch,
+  captureSignupAttribution,
+  consumeStagedInitialDocumentEntry,
+  formatHashSuffix,
+  hasCapturedInitialDocumentEntry,
+  isOAuthCallbackPath,
+  markDocumentReferrerConsumed,
+  markInitialDocumentEntryCaptured,
+  sameNormalizedPath,
+  stageInitialDocumentEntry,
+} from '@/features/auth/lib/storage'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 import { getSetupStatus } from '@/features/setup/api'
@@ -56,9 +67,15 @@ function RootComponent() {
   useSystemConfig({ autoLoad: true })
 
   useEffect(() => {
-    const aff = new URLSearchParams(window.location.search).get('aff')?.trim()
-    if (aff) {
-      saveAffiliateCode(aff)
+    const pathname = window.location.pathname
+    if (useAuthStore.getState().auth.user || isOAuthCallbackPath(pathname)) {
+      markDocumentReferrerConsumed()
+      return
+    }
+    if (!hasCapturedInitialDocumentEntry()) {
+      markInitialDocumentEntryCaptured()
+      captureAffiliateCodeFromSearch()
+      captureSignupAttribution()
     }
   }, [])
 
@@ -123,13 +140,41 @@ export const Route = createRootRouteWithContext<{
   queryClient: QueryClient
 }>()({
   // 应用初始化与路由解析前统一校验会话
-  beforeLoad: async ({ location }) => {
-    const legacyTarget = resolveLegacyRoute(location.href)
+  beforeLoad: async ({ location, preload }) => {
+    // Snapshot the raw landing location before legacy or child route guards strip/re-serialize
+    // query parameters (e.g., /login, /console, /register, /dashboard/, /pricing/<utf8>, or
+    // disabled public modules redirecting to '/').
+    const rawMatchesWindow =
+      typeof window !== 'undefined' &&
+      sameNormalizedPath(window.location.pathname, location.pathname)
+    const initialRawSearch =
+      rawMatchesWindow && window.location.search
+        ? window.location.search
+        : location.searchStr
+    const initialPathname = location?.pathname || ''
+    const initialOrigin =
+      typeof window !== 'undefined' ? window.location.origin : ''
+    const initialReferrer =
+      typeof document !== 'undefined' ? document.referrer : ''
+    const initialRawHref = rawMatchesWindow
+      ? `${window.location.pathname}${initialRawSearch}${window.location.hash}`
+      : `${location.pathname}${initialRawSearch}${formatHashSuffix(location.hash)}`
+
+    if (!preload && typeof window !== 'undefined') {
+      stageInitialDocumentEntry(
+        initialPathname,
+        initialRawSearch,
+        initialOrigin,
+        initialReferrer
+      )
+    }
+
+    const legacyTarget = resolveLegacyRoute(initialRawHref)
     if (legacyTarget) {
       throw redirect({ href: legacyTarget, replace: true })
     }
 
-    const pathname = location?.pathname || ''
+    const pathname = initialPathname
     const needsSetupCheck =
       !setupStatusChecked && !pathname.startsWith('/setup')
     const authBootstrap = bootstrapAuthentication()
@@ -155,6 +200,41 @@ export const Route = createRootRouteWithContext<{
       }
     } else {
       await authBootstrap
+    }
+
+    if (
+      !preload &&
+      typeof window !== 'undefined' &&
+      !hasCapturedInitialDocumentEntry()
+    ) {
+      const staged = consumeStagedInitialDocumentEntry() ?? {
+        pathname: initialPathname,
+        search: initialRawSearch,
+        origin: initialOrigin,
+        referrer: initialReferrer,
+      }
+      markInitialDocumentEntryCaptured()
+      if (
+        useAuthStore.getState().auth.user ||
+        isOAuthCallbackPath(staged.pathname) ||
+        isOAuthCallbackPath(initialPathname)
+      ) {
+        markDocumentReferrerConsumed()
+      } else {
+        captureAffiliateCodeFromSearch(
+          staged.search,
+          staged.origin,
+          staged.pathname,
+          undefined,
+          true
+        )
+        captureSignupAttribution(
+          staged.search,
+          staged.referrer,
+          staged.origin,
+          staged.pathname
+        )
+      }
     }
   },
   component: RootComponent,

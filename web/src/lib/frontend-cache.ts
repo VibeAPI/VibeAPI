@@ -26,6 +26,8 @@ const PRESERVED_LOCAL_STORAGE_KEYS = new Set([
   'user',
   'uid',
   'aff',
+  'aff_captured_at',
+  'signup_attribution',
   'oauth:binding:result',
 ])
 

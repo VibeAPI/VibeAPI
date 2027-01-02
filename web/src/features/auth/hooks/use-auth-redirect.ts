@@ -24,6 +24,10 @@ import {
   getSavedLanguage,
   sanitizeAuthRedirect,
 } from '@/features/auth/lib/auth-redirect'
+import {
+  clearAffiliateCode,
+  clearSignupAttribution,
+} from '@/features/auth/lib/storage'
 import { applyAuthBundle, isAuthBundle } from '@/lib/api'
 import { AuthOperationError } from '@/lib/secure-verification'
 import { useAuthStore, type AuthBundle } from '@/stores/auth-store'
@@ -58,6 +62,8 @@ export function useAuthRedirect() {
         return
       }
       applyAuthBundle(bundle)
+      clearSignupAttribution()
+      clearAffiliateCode()
       const savedLang = getSavedLanguage(bundle.user)
       if (savedLang && savedLang !== i18n.language) {
         await i18n.changeLanguage(savedLang)
